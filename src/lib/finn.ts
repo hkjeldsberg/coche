@@ -5,11 +5,13 @@ const UA =
 
 const SEARCH_API = "https://www.finn.no/mobility/search/api/search/SEARCH_ID_CAR_USED";
 
-// Finn variant codes: Volvo XC40 / Volvo EX40. fuel=4 = El.
-// Ingest wide (slider maxima); UI narrows.
+// Finn variant codes: Volvo XC40, Volvo EX40, Kia EV6, Ford Mustang Mach-E (OR-ed, even across makes). fuel=4 = El.
+// Ingest wide (slider maxima); UI narrows. Which family a row belongs to is derived in lib/models.ts.
 export const SEARCH_PARAMS: [string, string][] = [
   ["variant", "1.818.2000437"],
   ["variant", "1.818.2000669"],
+  ["variant", "1.777.8300"],
+  ["variant", "1.767.2000460"],
   ["fuel", "4"],
   ["sales_form", "1"], // Bruktbil til salgs — excludes leasing (monthly price) and auctions
   ["year_from", "2024"],

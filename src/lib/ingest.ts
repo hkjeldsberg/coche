@@ -2,6 +2,7 @@ import "server-only";
 import { db } from "./db";
 import { adUrl, fetchAdHtml, fetchAllSearchDocs } from "./finn";
 import { reverseGeocode } from "./geo";
+import { modelFamily, type ModelFamily } from "./models";
 import {
   detectDrivetrain,
   detectFeatures,
@@ -34,8 +35,11 @@ type Existing = {
 };
 
 /** Fields inferred from text; only written from search data until the detail page has been parsed. */
-function derivedFromText(text: string, wltp: number | null, hjuldrift?: string, headline = text) {
-  const drivetrain = detectDrivetrain(hjuldrift, text);
+function derivedFromText(text: string, wltp: number | null, family: ModelFamily, hjuldrift?: string, headline = text) {
+  const volvo = family === "volvo";
+  const drivetrain = detectDrivetrain(hjuldrift, text, volvo);
+  // Trim names and range variants are Volvo-specific; for other models only the drivetrain is derived.
+  if (!volvo) return { drivetrain, range_variant: "unknown" as const, trim_level: "Unknown" as const, is_black_edition: false };
   // Prefer the seller's headline for trim; descriptions often mention other trims in passing.
   const head = detectTrim(headline);
   const { trim, blackEdition } = head.trim !== "Unknown" ? head : detectTrim(text);
@@ -55,7 +59,7 @@ function baseRow(d: FinnSearchDoc) {
     reg_nr: normalizeRegNr(d.regno),
     vin: d.chassis_number ?? null,
     url: d.canonical_url ?? adUrl(id),
-    title: d.heading ?? "Volvo",
+    title: d.heading || [d.make, d.model].filter(Boolean).join(" ") || "Bil",
     model_spec: d.model_specification ?? null,
     model_variant: d.model ?? null,
     model_year: d.year ?? 0,
@@ -93,7 +97,7 @@ async function searchPhase() {
       first_price_nok: prev?.first_price_nok ?? base.price_nok,
       ...(prev?.detail_fetched_at
         ? {}
-        : { ...derivedFromText(text, base.wltp_range_km), found_features: detectFeatures([], text) }),
+        : { ...derivedFromText(text, base.wltp_range_km, modelFamily(base.model_variant)), found_features: detectFeatures([], text) }),
     };
   });
 
@@ -153,7 +157,7 @@ async function fetchDetail(row: { id: string; external_id: string; title: string
   const headline = `${row.title} ${row.model_variant ?? ""} ${row.model_spec ?? ""}`;
   const text = `${headline}\n${description}`;
   const update = {
-    ...derivedFromText(text, wltp, specValue(specs, "Hjuldrift"), headline),
+    ...derivedFromText(text, wltp, modelFamily(row.model_variant), specValue(specs, "Hjuldrift"), headline),
     wltp_range_km: wltp,
     omreg_fee_nok: parseInt0(specValue(specs, "Omregistrering")),
     reg_nr: row.reg_nr ?? normalizeRegNr(specValue(specs, "Registreringsnummer")),

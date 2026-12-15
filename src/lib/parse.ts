@@ -13,6 +13,7 @@ export type FinnSearchDoc = {
   organisation_name?: string;
   year?: number;
   mileage?: number;
+  make?: string;
   model?: string;
   model_specification?: string;
   driving_range?: number;
@@ -103,12 +104,15 @@ export function detectFeatures(equipment: string[], text: string): string[] {
   return [...found];
 }
 
-export function detectDrivetrain(hjuldrift: string | undefined, text: string): Drivetrain {
+/** `volvo = false` drops the Volvo-only keywords ("Twin", "Extended Range" is also a Mach-E battery name, hp/kW figures). */
+export function detectDrivetrain(hjuldrift: string | undefined, text: string, volvo = true): Drivetrain {
   const h = (hjuldrift ?? "").toLowerCase();
   if (h.includes("firehjul")) return "AWD";
   if (h.includes("bakhjul")) return "RWD";
-  if (/(?<![\p{L}\p{N}])(twin|awd|4x4|firehjulsdrift|408 ?hk|442 ?hk|300 ?kw|325 ?kw)(?![\p{L}\p{N}])/iu.test(text)) return "AWD";
-  if (/(?<![\p{L}\p{N}])(single motor|extended range|rwd|bakhjulsdrift)(?![\p{L}\p{N}])/iu.test(text)) return "RWD";
+  const awd = volvo ? "twin|awd|4x4|firehjulsdrift|408 ?hk|442 ?hk|300 ?kw|325 ?kw" : "awd|4x4|4wd|firehjulsdrift";
+  const rwd = volvo ? "single motor|extended range|rwd|bakhjulsdrift" : "rwd|bakhjulsdrift";
+  if (new RegExp(`(?<![\\p{L}\\p{N}])(${awd})(?![\\p{L}\\p{N}])`, "iu").test(text)) return "AWD";
+  if (new RegExp(`(?<![\\p{L}\\p{N}])(${rwd})(?![\\p{L}\\p{N}])`, "iu").test(text)) return "RWD";
   return "Unknown";
 }
 

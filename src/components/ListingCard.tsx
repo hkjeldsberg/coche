@@ -3,6 +3,7 @@
 import { useOptimistic, useTransition, type ReactNode } from "react";
 import type { ListingRow } from "@/lib/db";
 import type { FeatureResult, ScoreResult } from "@/lib/score";
+import type { ModelFamily } from "@/lib/models";
 import { setListingFlag } from "@/app/actions";
 
 const nok = (n: number) => `${n.toLocaleString("nb-NO")} kr`;
@@ -19,7 +20,7 @@ function scoreClass(score: number) {
   return "bg-must text-ground";
 }
 
-export default function ListingCard({ listing: l, result, distance }: { listing: ListingRow; result: ScoreResult; distance: number | null }) {
+export default function ListingCard({ listing: l, result, distance, family }: { listing: ListingRow; result: ScoreResult; distance: number | null; family: ModelFamily }) {
   const [flags, setFlags] = useOptimistic({ fav: l.is_favorite, hidden: l.is_hidden });
   const [, startTransition] = useTransition();
 
@@ -38,8 +39,13 @@ export default function ListingCard({ listing: l, result, distance }: { listing:
   const trim = l.trim_level && l.trim_level !== "Unknown" ? l.trim_level : null;
   const pending = !l.detail_fetched_at;
   const place = [l.location ?? l.kommune, l.fylke].filter(Boolean).join(", ");
+  const volvo = family === "volvo";
   const drivetrainLabel =
-    l.drivetrain === "AWD" ? "AWD Twin" : l.drivetrain === "RWD" ? (l.range_variant === "standard" ? "RWD Standard" : "RWD Extended") : "Drivlinje ?";
+    l.drivetrain === "AWD"
+      ? volvo ? "AWD Twin" : "AWD"
+      : l.drivetrain === "RWD"
+        ? volvo ? (l.range_variant === "standard" ? "RWD Standard" : "RWD Extended") : "RWD"
+        : "Drivlinje ?";
 
   return (
     <li className="card overflow-hidden">
@@ -90,10 +96,12 @@ export default function ListingCard({ listing: l, result, distance }: { listing:
             <Spec>{l.mileage_km.toLocaleString("nb-NO")} km</Spec>
             {l.wltp_range_km != null ? <Spec>{l.wltp_range_km} km WLTP</Spec> : <span className="chip chip-warning">WLTP ukjent</span>}
             <Spec className={l.drivetrain === "AWD" ? "border-accent/50 text-accent" : ""}>{drivetrainLabel}</Spec>
-            <span className="chip chip-outline">
-              {trim ?? "Utstyrsnivå ukjent"}
-              {l.is_black_edition ? " · Black Edition" : ""}
-            </span>
+            {volvo && (
+              <span className="chip chip-outline">
+                {trim ?? "Utstyrsnivå ukjent"}
+                {l.is_black_edition ? " · Black Edition" : ""}
+              </span>
+            )}
           </div>
 
           {/* Equipment */}

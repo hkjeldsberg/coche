@@ -1,4 +1,5 @@
 import { FEATURES, LEVEL_POINTS, TRIM_STANDARD, type Level, type Severity } from "./features";
+import type { ModelFamily } from "./models";
 
 export type FeatureStatus = "found" | "standard" | "missing";
 
@@ -27,6 +28,7 @@ export function scoreListing(
   trim: string | null,
   drivetrain: string | null,
   levels: Record<string, Level>,
+  family: ModelFamily = "volvo",
 ): ScoreResult {
   const foundSet = new Set(found);
   // Drivetrain from structured data overrides keyword guess.
@@ -41,7 +43,7 @@ export function scoreListing(
 
   for (const f of FEATURES) {
     const level = levels[f.key] ?? f.defaultLevel;
-    if (level === "off") continue;
+    if (level === "off" || (f.volvoOnly && family !== "volvo")) continue;
     const points = LEVEL_POINTS[level];
     const status: FeatureStatus = foundSet.has(f.key) ? "found" : standard.has(f.key) ? "standard" : "missing";
     total += points;

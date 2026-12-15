@@ -23,6 +23,8 @@ export type FeatureDef = {
   patterns: RegExp[];
   missingLabel: string;
   severity: Severity;
+  /** Only meaningful for Volvo (e.g. the Harman Kardon option); skipped when scoring other models. */
+  volvoOnly?: boolean;
 };
 
 // Word-boundary helper that treats Norwegian letters as word chars.
@@ -57,7 +59,7 @@ export const FEATURES: FeatureDef[] = [
   },
   {
     key: "awd",
-    label: "Twin Motor (AWD)",
+    label: "AWD (Twin Motor)",
     defaultLevel: "important",
     patterns: [re("twin|awd|4x4|4wd|firehjulsdrift|300 ?kw|325 ?kw|408 ?hk|442 ?hk")],
     missingLabel: "RWD — ikke AWD",
@@ -102,6 +104,7 @@ export const FEATURES: FeatureDef[] = [
     patterns: [re("harman ?/? ?kardon|harmankardon|harman|h ?& ?k|h/k")],
     missingLabel: "Standard lydanlegg",
     severity: "subtle",
+    volvoOnly: true,
   },
   {
     key: "practical_boot",

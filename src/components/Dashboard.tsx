@@ -1,11 +1,13 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, useTransition, type CSSProperties } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { ListingRow, PrefsRow } from "@/lib/db";
 import { FEATURES, LEVEL_LABEL, type Level } from "@/lib/features";
 import { scoreListing } from "@/lib/score";
 import { DISTANCE_NO_LIMIT, distanceFromOslo } from "@/lib/geo";
+import { MODEL_FAMILIES, modelFamily, type ModelFamily } from "@/lib/models";
 import { logout, savePrefs } from "@/app/actions";
 import ListingCard from "./ListingCard";
 
@@ -20,6 +22,7 @@ export default function Dashboard({ listings, initialPrefs }: { listings: Listin
   const [view, setView] = useState<View>("all");
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const [models, setModels] = useState<ModelFamily[]>([]); // empty = all models
 
   // Persist prefs (debounced) whenever they change after mount.
   const first = useRef(true);
@@ -39,7 +42,8 @@ export default function Dashboard({ listings, initialPrefs }: { listings: Listin
     () =>
       listings.map((l) => ({
         listing: l,
-        result: scoreListing(l.found_features ?? [], l.trim_level, l.drivetrain, levels),
+        family: modelFamily(l.model_variant),
+        result: scoreListing(l.found_features ?? [], l.trim_level, l.drivetrain, levels, modelFamily(l.model_variant)),
         distance: distanceFromOslo(l.lat, l.lon),
       })),
     [listings, levels],
@@ -47,7 +51,8 @@ export default function Dashboard({ listings, initialPrefs }: { listings: Listin
 
   const visible = useMemo(() => {
     const fylkeSet = new Set(prefs.fylker);
-    const out = scored.filter(({ listing: l, result, distance }) => {
+    const out = scored.filter(({ listing: l, result, distance, family }) => {
+      if (models.length && !models.includes(family)) return false;
       if (view === "hidden") return l.is_hidden;
       if (l.is_hidden) return false;
       if (view === "favorites" && !l.is_favorite) return false;
@@ -72,7 +77,7 @@ export default function Dashboard({ listings, initialPrefs }: { listings: Listin
       distance: (a, b) => (a.distance ?? Infinity) - (b.distance ?? Infinity) || b.result.score - a.result.score,
     };
     return out.sort(cmp[prefs.sort]);
-  }, [scored, prefs, view]);
+  }, [scored, prefs, view, models]);
 
   // Fylker present in the data, most listings first.
   const fylkeCounts = useMemo(() => {
@@ -80,6 +85,12 @@ export default function Dashboard({ listings, initialPrefs }: { listings: Listin
     for (const l of listings) if (l.fylke) m.set(l.fylke, (m.get(l.fylke) ?? 0) + 1);
     return [...m.entries()].sort((a, b) => b[1] - a[1]);
   }, [listings]);
+  const modelCounts = useMemo(() => {
+    const m = new Map<ModelFamily, number>();
+    for (const l of listings) m.set(modelFamily(l.model_variant), (m.get(modelFamily(l.model_variant)) ?? 0) + 1);
+    return m;
+  }, [listings]);
+  const toggleModel = (k: ModelFamily) => setModels((cur) => (cur.includes(k) ? cur.filter((x) => x !== k) : [...cur, k]));
   const toggleFylke = (f: string) =>
     set("fylker", prefs.fylker.includes(f) ? prefs.fylker.filter((x) => x !== f) : [...prefs.fylker, f]);
   const distanceLabel = prefs.max_distance_km >= DISTANCE_NO_LIMIT ? "Alle" : km(prefs.max_distance_km);
@@ -93,9 +104,12 @@ export default function Dashboard({ listings, initialPrefs }: { listings: Listin
       <header className="card mb-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-3 px-4 py-4 sm:px-6 sm:py-5">
         <div className="min-w-0">
           <h1 className="text-2xl font-extrabold tracking-tight sm:text-3xl">Coche</h1>
-          <p className="text-sm text-muted">Volvo XC40 / EX40 · 2024+ · Finn.no</p>
+          <p className="text-sm text-muted">XC40 / EX40 · Kia EV6 · Mustang Mach-E · 2024+ · Finn.no</p>
         </div>
         <div className="flex flex-wrap items-center justify-end gap-2">
+          <Link href="/sammenlign" className="btn btn-ghost">
+            Sammenlign
+          </Link>
           <form action={logout}>
             <button className="btn px-3 font-medium text-muted hover:text-ink">Logg ut</button>
           </form>
@@ -131,8 +145,8 @@ export default function Dashboard({ listings, initialPrefs }: { listings: Listin
               <span className="text-muted">Drivlinje</span>
               <select value={prefs.drivetrain} onChange={(e) => set("drivetrain", e.target.value as PrefsRow["drivetrain"])} className="select w-full">
                 <option value="all">Alle</option>
-                <option value="awd">Kun Twin Motor AWD</option>
-                <option value="rwd">Kun Extended Range RWD</option>
+                <option value="awd">Kun AWD (Volvo: Twin Motor)</option>
+                <option value="rwd">Kun RWD (Volvo: Extended Range)</option>
               </select>
             </label>
             <label className="flex min-w-0 flex-col gap-1.5 text-sm">
@@ -226,6 +240,27 @@ export default function Dashboard({ listings, initialPrefs }: { listings: Listin
         </aside>
 
         <main className="min-w-0">
+          <div className="mb-3 flex flex-wrap items-center gap-1.5" role="group" aria-label="Modell">
+            <span className="eyebrow mr-1">Modell</span>
+            {MODEL_FAMILIES.map(({ key, label }) => {
+              const on = models.includes(key);
+              return (
+                <button
+                  key={key}
+                  onClick={() => toggleModel(key)}
+                  aria-pressed={on}
+                  className={`chip min-h-8 transition ${on ? "bg-accent text-ground" : "chip-subtle hover:text-ink"}`}
+                >
+                  {label} <span className="num opacity-70">{modelCounts.get(key) ?? 0}</span>
+                </button>
+              );
+            })}
+            {models.length > 0 && (
+              <button onClick={() => setModels([])} className="text-xs font-semibold text-accent">
+                Nullstill
+              </button>
+            )}
+          </div>
           <div className="mb-3 flex flex-wrap items-center gap-2">
             {(
               [
@@ -252,8 +287,8 @@ export default function Dashboard({ listings, initialPrefs }: { listings: Listin
             </p>
           ) : (
             <ul className="grid gap-4">
-              {visible.map(({ listing, result, distance }) => (
-                <ListingCard key={listing.id} listing={listing} result={result} distance={distance} />
+              {visible.map(({ listing, result, distance, family }) => (
+                <ListingCard key={listing.id} listing={listing} result={result} distance={distance} family={family} />
               ))}
             </ul>
           )}
